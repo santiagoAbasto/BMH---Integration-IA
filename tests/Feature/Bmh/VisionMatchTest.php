@@ -795,4 +795,54 @@ final class VisionMatchTest extends TestCase
         // Sin rubro no se sugiere nada: sería adivinar entre 5.000 códigos.
         $this->assertSame([], $familias->codigosParecidos('1775', []));
     }
+
+    public function test_un_rodamiento_sin_codigo_exacto_pide_el_numero_en_vez_de_adivinar(): void
+    {
+        /*
+         * Caso real (2026-11-30): foto de monitor con dos rodamientos, la IA
+         * leyó "6001LU" (la pieza era 6906NTN). "6001LU" no existe en el
+         * catálogo y los rodamientos se ven todos iguales, así que comparar
+         * fotos devolvía 6003NTN como "idéntico". No se adivina: se pide el
+         * número legible.
+         */
+        $analysis = new ImageAnalysis(
+            partType: 'rodamiento',
+            confidence: 0.6,
+            detectedText: ['6001LU', 'C3', 'TAIWAN'],
+            visibleCodes: ['6001LU'],
+            categoryHints: ['rodamientos'],
+            textConfidence: 0.6,
+        );
+
+        $resultado = $this->vision()->match($analysis, new SearchQuery());
+
+        $this->assertSame('rodamiento_needs_code', $resultado['strategy']);
+        $this->assertSame([], $resultado['candidates'], 'no se ofrece un rodamiento "parecido"');
+        $this->assertSame([], $resultado['code_hits']);
+        $this->assertNotEmpty(array_filter(
+            $resultado['notes'],
+            static fn (string $n): bool => str_contains($n, 'número grabado') && str_contains($n, 'código'),
+        ));
+    }
+
+    public function test_un_rodamiento_con_codigo_exacto_si_se_matchea(): void
+    {
+        // La guardia no puede tapar un código legible que existe: 6906NTN está
+        // en el catálogo y debe ganar por código, no caer en "pedí el número".
+        $analysis = new ImageAnalysis(
+            partType: 'rodamiento',
+            confidence: 0.9,
+            visibleCodes: ['6906NTN'],
+            categoryHints: ['rodamientos'],
+            textConfidence: 0.9,
+        );
+
+        $resultado = $this->vision()->match($analysis, new SearchQuery());
+
+        $this->assertSame('vision_code', $resultado['strategy']);
+        $this->assertContains('6906NTN', array_map(
+            static fn ($c): string => (string) $c->product->code,
+            $resultado['candidates'],
+        ));
+    }
 }

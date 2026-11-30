@@ -271,6 +271,36 @@ final class VisionMatchService
             ];
         }
 
+        /*
+         * --- Rodamientos: sin código exacto, no se adivina ----------------
+         *
+         * Un rodamiento es un anillo de acero: el 6906, el 6003 y el 6001 son
+         * visualmente idénticos y sólo el número grabado los distingue. Sin un
+         * código que exista en el catálogo, comparar fotos sólo ofrece un
+         * "parecido" que confunde. Caso real: una foto de monitor con dos
+         * rodamientos se leyó "6001LU" (la pieza era 6906NTN) y el sistema
+         * devolvía 6003NTN como idéntico. Antes que arriesgar la pieza
+         * equivocada, pedimos el código legible.
+         *
+         * ponytail: también apaga la sugerencia de "número parecido" para este
+         * rubro, a propósito: el número leído puede estar muy errado (6906→6001)
+         * y un "¿no será X?" basado en eso engaña igual. Si hiciera falta
+         * afinarlo, reactivar sólo cuando textConfidence sea alta.
+         */
+        if ($this->esRodamiento($analysis)) {
+            $notes[] = 'Es un rodamiento. Los rodamientos se ven todos iguales en una foto y sólo el número grabado los distingue, '
+                .'así que no conviene arriesgar uno por parecido. Pedile al cliente una foto nítida de UN solo rodamiento donde se '
+                .'lea el código completo, o una captura del producto en la web. No ofrezcas un rodamiento "parecido".';
+
+            return [
+                'candidates' => [],
+                'strategy' => 'rodamiento_needs_code',
+                'code_hits' => [],
+                'compared' => false,
+                'notes' => $notes,
+            ];
+        }
+
         // --- 2. Rubro + atributos observados ------------------------------
         $query = $this->construirQuery($analysis, $baseQuery, $rubros);
 
@@ -893,6 +923,25 @@ final class VisionMatchService
         }
 
         return null;
+    }
+
+    /**
+     * ¿La foto es de un rodamiento? Lo decide por lo que vio la IA (tipo de
+     * pieza o pistas de rubro), no por el rubro ya resuelto: alcanza para
+     * tratarlo distinto —el número es lo único que separa un rodamiento de
+     * otro—.
+     */
+    private function esRodamiento(ImageAnalysis $analysis): bool
+    {
+        $texto = mb_strtolower((string) $analysis->partType.' '.implode(' ', $analysis->categoryHints));
+
+        foreach (['rodamien', 'ruleman', 'rulemán', 'balero', 'bearing'] as $clave) {
+            if (str_contains($texto, $clave)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
