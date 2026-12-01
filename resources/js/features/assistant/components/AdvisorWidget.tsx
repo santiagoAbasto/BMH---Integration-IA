@@ -12,6 +12,36 @@ interface Props {
 }
 
 const SEEN_KEY = 'bmh.advisor.seen';
+const CONVERSATION_KEY = 'bmh.advisor.conversation';
+
+/**
+ * La conversación activa se recuerda en el navegador para que el chat no se
+ * vacíe al cerrar y volver a abrir, ni al cambiar de página del catálogo. El id
+ * no es sensible: el backend igual valida que sea de este cliente y, si no lo
+ * es o ya venció, se arranca una conversación nueva.
+ */
+function readStoredConversation(): number | null {
+    try {
+        const raw = window.localStorage.getItem(CONVERSATION_KEY);
+        const id = raw === null ? NaN : Number.parseInt(raw, 10);
+
+        return Number.isInteger(id) && id > 0 ? id : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeStoredConversation(id: number | null): void {
+    try {
+        if (id === null) {
+            window.localStorage.removeItem(CONVERSATION_KEY);
+        } else {
+            window.localStorage.setItem(CONVERSATION_KEY, String(id));
+        }
+    } catch {
+        /* localStorage bloqueado: el chat sigue andando, sólo no se recuerda. */
+    }
+}
 
 /**
  * El asesor dentro de la Zona de Clientes.
@@ -28,6 +58,12 @@ export function AdvisorWidget({ customer, recentPurchases, settings }: Props) {
     const [open, setOpen] = useState(false);
     const [hinted, setHinted] = useState(false);
     const [purchases, setPurchases] = useState(recentPurchases);
+    const [conversationId, setConversationId] = useState<number | null>(() => readStoredConversation());
+
+    const rememberConversation = useCallback((id: number | null) => {
+        setConversationId(id);
+        writeStoredConversation(id);
+    }, []);
 
     // El "Probalo" aparece una sola vez por navegador, no en cada visita.
     useEffect(() => {
@@ -175,6 +211,8 @@ export function AdvisorWidget({ customer, recentPurchases, settings }: Props) {
                             settings={settings}
                             onClose={() => setOpen(false)}
                             variant="panel"
+                            conversationId={conversationId}
+                            onConversationChange={rememberConversation}
                         />
                     </section>
                 </>

@@ -55,6 +55,7 @@ final class VisionMatchService
         private readonly ProductImageService $images,
         private readonly CatalogFamilyResolver $familias,
         private readonly CatalogImageFingerprintIndex $catalogImageIndex,
+        private readonly CatalogDescriptionEmbeddingIndex $descriptionIndex,
         private readonly ApprovedCorrectionService $corrections,
     ) {
     }
@@ -94,6 +95,24 @@ final class VisionMatchService
 
         if ($customerImagePath !== null && ! $codigoImpreso) {
             $indexed = $this->candidatesFromCatalogImageIndex($customerImagePath);
+
+            /*
+             * Una imagen que el modelo no pudo leer (ni código ni nombre) y que
+             * sólo se PARECE DE LEJOS a una del catálogo no alcanza para afirmar
+             * nada. Es el caso de una foto del monitor: la huella queda floja y
+             * la comparación visual confunde piezas que se ven casi iguales
+             * (fichas, conectores), devolviendo una equivocada con confianza.
+             * Caso real: una foto de la ficha impo1734 daba "30054" u otro
+             * conector. Sólo se confía en la huella si es CASI IDÉNTICA (una
+             * captura de pantalla real, distancia ~0); si no, se descarta y más
+             * abajo se pide una captura legible (código o nombre a la vista).
+             */
+            if ($indexed !== []
+                && ! $analysis->imageUsable
+                && ! $analysis->hasReliableCode()
+                && ! $this->huellaCasiIdentica($indexed)) {
+                $indexed = [];
+            }
 
             if ($indexed !== []) {
                 $compared = false;
@@ -252,6 +271,36 @@ final class VisionMatchService
             ];
         }
 
+        /*
+         * --- Rodamientos: sin código exacto, no se adivina ----------------
+         *
+         * Un rodamiento es un anillo de acero: el 6906, el 6003 y el 6001 son
+         * visualmente idénticos y sólo el número grabado los distingue. Sin un
+         * código que exista en el catálogo, comparar fotos sólo ofrece un
+         * "parecido" que confunde. Caso real: una foto de monitor con dos
+         * rodamientos se leyó "6001LU" (la pieza era 6906NTN) y el sistema
+         * devolvía 6003NTN como idéntico. Antes que arriesgar la pieza
+         * equivocada, pedimos el código legible.
+         *
+         * ponytail: también apaga la sugerencia de "número parecido" para este
+         * rubro, a propósito: el número leído puede estar muy errado (6906→6001)
+         * y un "¿no será X?" basado en eso engaña igual. Si hiciera falta
+         * afinarlo, reactivar sólo cuando textConfidence sea alta.
+         */
+        if ($this->esRodamiento($analysis)) {
+            $notes[] = 'Es un rodamiento. Los rodamientos se ven todos iguales en una foto y sólo el número grabado los distingue, '
+                .'así que no conviene arriesgar uno por parecido. Pedile al cliente una foto nítida de UN solo rodamiento donde se '
+                .'lea el código completo, o una captura del producto en la web. No ofrezcas un rodamiento "parecido".';
+
+            return [
+                'candidates' => [],
+                'strategy' => 'rodamiento_needs_code',
+                'code_hits' => [],
+                'compared' => false,
+                'notes' => $notes,
+            ];
+        }
+
         // --- 2. Rubro + atributos observados ------------------------------
         $query = $this->construirQuery($analysis, $baseQuery, $rubros);
 
@@ -329,6 +378,29 @@ final class VisionMatchService
                 static fn (Candidate $c): bool => ! isset($ejemplos['paths'][$c->product->id]),
             ));
             $candidates = array_merge(array_slice($resto, 0, 3), $ejemplos['candidates'], array_slice($resto, 3));
+        }
+
+        /*
+         * Búsqueda por DESCRIPCIÓN (embeddings): productos cuya foto se describe
+         * parecido a la del cliente, aunque el rubro se haya resuelto mal. Caso
+         * real: una ficha de 2 pines (IMPO1426) caía en "reguladores" y no
+         * aparecía; por descripción entra igual. Van adelante para que la
+         * comparación visual los mire y el cliente confirme.
+         * ponytail: no cubre el caso de query sin rubro ni atributos (vuelve
+         * "insuficiente" antes); agregar ahí si aparece.
+         */
+        $porDescripcion = $this->candidatesFromDescriptionEmbeddings($analysis);
+
+        if ($porDescripcion !== []) {
+            $yaEstan = array_fill_keys(
+                array_map(static fn (Candidate $c): int => $c->product->id, $candidates),
+                true,
+            );
+            $nuevos = array_values(array_filter(
+                $porDescripcion,
+                static fn (Candidate $c): bool => ! isset($yaEstan[$c->product->id]),
+            ));
+            $candidates = array_merge($nuevos, $candidates);
         }
 
         /*
@@ -854,6 +926,25 @@ final class VisionMatchService
     }
 
     /**
+     * ¿La foto es de un rodamiento? Lo decide por lo que vio la IA (tipo de
+     * pieza o pistas de rubro), no por el rubro ya resuelto: alcanza para
+     * tratarlo distinto —el número es lo único que separa un rodamiento de
+     * otro—.
+     */
+    private function esRodamiento(ImageAnalysis $analysis): bool
+    {
+        $texto = mb_strtolower((string) $analysis->partType.' '.implode(' ', $analysis->categoryHints));
+
+        foreach (['rodamien', 'ruleman', 'rulemán', 'balero', 'bearing'] as $clave) {
+            if (str_contains($texto, $clave)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Acerca los códigos del rubro que se parecen al que se leyó.
      *
      * @param  list<int>  $rubros
@@ -1321,6 +1412,46 @@ final class VisionMatchService
             $candidate = new Candidate($product);
             $candidate->addSignal('catalog_image_fingerprint', $weight, $match['strength']);
             $candidate->matchedOn[] = 'coincidencia visual con una imagen del catálogo';
+            $candidates[] = $candidate;
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Candidatos por parecido de DESCRIPCIÓN (embeddings). No es un match duro:
+     * entran al pool para que la comparación visual y el cliente confirmen, sin
+     * aportar piso de confianza por sí solos.
+     *
+     * @return list<Candidate>
+     */
+    private function candidatesFromDescriptionEmbeddings(ImageAnalysis $analysis): array
+    {
+        $matches = $this->descriptionIndex->matches($analysis);
+
+        if ($matches === []) {
+            return [];
+        }
+
+        $products = [];
+
+        foreach ($this->catalog->findMany(array_column($matches, 'product_id')) as $product) {
+            $products[$product->id] = $product;
+        }
+
+        $weight = (float) config('bmh.ranking.weights.catalog_description', 40.0);
+        $candidates = [];
+
+        foreach ($matches as $match) {
+            $product = $products[$match['product_id']] ?? null;
+
+            if ($product === null) {
+                continue;
+            }
+
+            $candidate = new Candidate($product);
+            $candidate->addSignal('catalog_description', $weight, $match['similarity']);
+            $candidate->matchedOn[] = 'parecido con una foto del catálogo';
             $candidates[] = $candidate;
         }
 
