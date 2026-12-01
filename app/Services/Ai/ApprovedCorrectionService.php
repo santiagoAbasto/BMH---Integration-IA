@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Ai;
 
+use App\Domain\Catalog\CatalogSemanticLayer;
 use App\Domain\Catalog\Contracts\CatalogRepositoryInterface;
 use App\Domain\Search\CatalogImageFingerprintIndex;
 use App\Domain\Search\DTO\Candidate;
@@ -323,6 +324,143 @@ final class ApprovedCorrectionService
         $rule->save();
 
         return $rule;
+    }
+
+    /**
+     * Aprende EQUIVALENCIAS DE CÓDIGO desde un feedback: el número que la foto
+     * mostraba y que no llevaba a este producto, queda ligado a él.
+     *
+     * Es lo que llena el hueco de datos: el catálogo tiene el cross-reference
+     * del fabricante cargado en ~12% de los productos, así que una foto de un
+     * repuesto viejo con un número grabado que el catálogo no conoce no
+     * encuentra nada. Cuando una persona (una cuenta demo o un admin) confirma
+     * cuál era, guardamos "ese número → este producto" y la próxima foto que lo
+     * traiga ya lo ubica. A diferencia de las reglas por huella de imagen, ésta
+     * generaliza a CUALQUIER foto donde se lea el mismo número.
+     *
+     * No aprende un número que el catálogo ya resuelve a este producto (no hay
+     * nada que agregar) ni un código demasiado corto para ser específico.
+     *
+     * @return int cuántas equivalencias nuevas quedaron registradas
+     */
+    public function rememberCodeEquivalences(AiFeedback $feedback, string $source, ?int $adminId = null): int
+    {
+        $productId = $feedback->was_correct ? $feedback->product_id : $feedback->expected_product_id;
+
+        if ($productId === null) {
+            return 0;
+        }
+
+        $product = $this->catalog->find((int) $productId);
+
+        if ($product === null || ! $product->condition->isPublic()) {
+            return 0;
+        }
+
+        $message = $this->inputMessageFor($feedback);
+
+        if ($message === null) {
+            return 0;
+        }
+
+        $aprendidas = 0;
+        $vistos = [];
+
+        foreach ($message->attachments()->get() as $attachment) {
+            $analysis = is_array($attachment->analysis) ? $attachment->analysis : [];
+
+            $codigos = array_merge(
+                array_values((array) ($analysis['visible_codes'] ?? [])),
+                array_filter([$analysis['catalog_code'] ?? null]),
+            );
+
+            foreach ($codigos as $codigo) {
+                $norm = CatalogSemanticLayer::normalizeCode((string) $codigo);
+
+                if (mb_strlen($norm) < 3 || isset($vistos[$norm])) {
+                    continue;
+                }
+
+                $vistos[$norm] = true;
+
+                // Si el catálogo ya lleva ese número a este producto, no hay
+                // equivalencia nueva que aprender.
+                if ($this->codigoYaResuelve($norm, (int) $productId)) {
+                    continue;
+                }
+
+                $rule = $this->remember(
+                    ['fingerprint' => hash('sha256', $norm), 'kind' => 'code', 'hashes' => []],
+                    (int) $productId,
+                    $source,
+                    $feedback->id,
+                    $adminId,
+                    'equivalencia aprendida: ' . $norm,
+                );
+
+                if ($rule !== null) {
+                    $aprendidas++;
+                }
+            }
+        }
+
+        return $aprendidas;
+    }
+
+    /**
+     * Productos que una persona ligó a este número (equivalencia aprendida).
+     * Lo consume la búsqueda por código de la foto, junto a las equivalencias
+     * cargadas en el catálogo.
+     *
+     * @return list<int>
+     */
+    public function productIdsForLearnedCode(string $code): array
+    {
+        $norm = CatalogSemanticLayer::normalizeCode($code);
+
+        if (mb_strlen($norm) < 3) {
+            return [];
+        }
+
+        $rules = AiCorrectionRule::query()
+            ->where('fingerprint_kind', 'code')
+            ->where('input_fingerprint', hash('sha256', $norm))
+            ->where('active', true)
+            ->get();
+
+        if ($rules->isEmpty()) {
+            return [];
+        }
+
+        AiCorrectionRule::query()
+            ->whereKey($rules->pluck('id')->all())
+            ->increment('hits', 1, ['last_hit_at' => now()]);
+
+        return $rules->pluck('expected_product_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** ¿El catálogo ya lleva este número normalizado a este producto? */
+    private function codigoYaResuelve(string $norm, int $productId): bool
+    {
+        $fuentes = [
+            $this->catalog->findByCode($norm),
+            $this->catalog->findByNormalizedCode($norm),
+            $this->catalog->findByEquivalence($norm, 10),
+        ];
+
+        foreach ($fuentes as $encontrados) {
+            foreach ($encontrados as $p) {
+                if ($p->id === $productId) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** La consulta del cliente a la que respondió el mensaje evaluado. */

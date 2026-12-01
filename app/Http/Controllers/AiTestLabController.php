@@ -351,6 +351,10 @@ final class AiTestLabController extends Controller
                     'feedback' => 'No se pudo reconstruir la consulta original para crear una regla segura.',
                 ]);
             }
+
+            // El número grabado que la foto mostraba y que no llevaba a este
+            // producto queda ligado a él (equivalencia aprendida).
+            $this->approvedCorrections->rememberCodeEquivalences($record, 'feedback', $adminId);
         }
 
         $record->update([

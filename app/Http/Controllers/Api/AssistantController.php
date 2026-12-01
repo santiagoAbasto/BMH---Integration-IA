@@ -430,6 +430,12 @@ final class AssistantController extends Controller
         if (AiDemoAccount::isActive((int) $customer->id)) {
             $rule = $this->approvedCorrections->rememberFromFeedback($feedback, 'demo_account');
 
+            // Además de la regla por huella (misma foto), se aprenden las
+            // equivalencias de código: el número grabado que la foto mostraba y
+            // que no llevaba a este producto queda ligado a él, para cualquier
+            // foto futura que lo traiga.
+            $this->approvedCorrections->rememberCodeEquivalences($feedback, 'demo_account');
+
             if ($rule !== null && ! $wasCorrect) {
                 $feedback->update([
                     'review_status' => 'approved',
