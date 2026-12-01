@@ -18,6 +18,8 @@ interface Props {
     /** `panel` = drawer flotante · `page` = pantalla completa. */
     variant?: 'panel' | 'page';
     conversationId?: number | null;
+    /** Avisa qué conversación quedó activa, para que el contenedor la recuerde. */
+    onConversationChange?: (id: number | null) => void;
 }
 
 /**
@@ -34,8 +36,10 @@ export function AdvisorPanel({
     onClose,
     variant = 'panel',
     conversationId = null,
+    onConversationChange,
 }: Props) {
     const {
+        conversationId: activeConversationId,
         messages,
         status,
         context,
@@ -52,11 +56,21 @@ export function AdvisorPanel({
     const [contextOpen, setContextOpen] = useState(false);
     const bottomRef = useRef<HTMLDivElement>(null);
 
+    // El historial guardado se carga UNA sola vez, al abrir el panel. Si después
+    // el id cambia (porque la conversación recién se creó y el contenedor la
+    // recuerda), no hay que recargar ni pisar lo que se está escribiendo.
+    const restoreIdRef = useRef(conversationId);
     useEffect(() => {
-        if (conversationId !== null) {
-            void load(conversationId);
+        if (restoreIdRef.current !== null) {
+            void load(restoreIdRef.current);
         }
-    }, [conversationId, load]);
+    }, [load]);
+
+    // La conversación activa (recién creada o cargada, o puesta en cero si el id
+    // guardado ya no vale) sube al contenedor, que es quien la recuerda.
+    useEffect(() => {
+        onConversationChange?.(activeConversationId);
+    }, [activeConversationId, onConversationChange]);
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });

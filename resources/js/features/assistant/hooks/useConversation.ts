@@ -99,6 +99,15 @@ export function useConversation({ conversationId: initialId = null }: StartOptio
                 })),
             );
         } catch (caught) {
+            // Un id guardado que ya no existe o no es de este cliente (sesión
+            // cerrada, conversación vencida): no es un error para mostrar, se
+            // arranca una conversación nueva y limpia.
+            if (caught instanceof ApiError && [403, 404, 410].includes(caught.status)) {
+                setConversationId(null);
+                setMessages([]);
+                return;
+            }
+
             setError(caught instanceof ApiError ? caught.message : 'No pudimos cargar la conversación.');
         } finally {
             setLoading(false);
