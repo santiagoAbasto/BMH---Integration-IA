@@ -659,6 +659,9 @@ final class VisionMatchService
                 // arrastra la polea POL17705 del mismo número.
                 'prefijo' => fn (): array => $this->familias->completarCodigo($codigo, $rubros),
                 'equivalente' => fn (): array => $this->catalog->findByEquivalence($codigo, 10),
+                // Equivalencia que una persona enseñó en demo: el número grabado
+                // que el catálogo no conoce, ligado a su producto al confirmarlo.
+                'aprendido' => fn (): array => $this->porEquivalenciaAprendida($codigo),
                 // El OCR confunde I/L con 1 y O con 0: "POLI6066" es POL16066.
                 'confundible' => fn (): array => $this->productosPorCodigoConfundible($codigo),
             ] as $nombre => $intento) {
@@ -942,6 +945,27 @@ final class VisionMatchService
         }
 
         return false;
+    }
+
+    /**
+     * Productos ligados a este código por una equivalencia que el equipo enseñó
+     * en demo (ApprovedCorrectionService). Llena el hueco del cross-reference de
+     * fabricante que el catálogo no tiene cargado.
+     *
+     * @return list<ProductView>
+     */
+    private function porEquivalenciaAprendida(string $codigo): array
+    {
+        $ids = $this->corrections->productIdsForLearnedCode($codigo);
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            $this->catalog->findMany($ids),
+            static fn (ProductView $p): bool => $p->condition->isPublic(),
+        ));
     }
 
     /**
