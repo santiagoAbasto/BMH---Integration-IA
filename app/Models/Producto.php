@@ -135,6 +135,15 @@ class Producto extends Model
             ->where('tipo', 'portada');
     }
 
+    /**
+     * Sin foto de portada (o con una sin archivo): los que en el listado del panel dicen «Sin imagen».
+     * Lo usan el filtro «Sin foto» de Productos, el aviso de Imágenes y el estado del inicio del panel.
+     */
+    public function scopeSinFoto($query)
+    {
+        return $query->whereDoesntHave('portadaImagen', fn ($q) => $q->whereNotNull('path')->where('path', '!=', ''));
+    }
+
     public function imagenesGaleria()
     {
         return $this->hasMany(Imagen::class, 'producto_id')

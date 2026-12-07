@@ -198,7 +198,7 @@ final class MetricasPanel
     private function estado(): array
     {
         $contacto = Contacto::actual();
-        $sinFoto = Producto::query()->doesntHave('portadaImagen')->count();
+        $sinFoto = Producto::query()->sinFoto()->count();
         $sinPrecio = Producto::query()->where(fn ($q) => $q->whereNull('precio')->orWhere('precio', '<=', 0))->count();
         $categoriasSinFoto = Categoria::query()->where(fn ($q) => $q->whereNull('portada')->orWhere('portada', ''))->count();
         $logos = Schema::hasTable('marcas_aliadas') ? MarcaAliada::query()->visibles()->count() : 0;
@@ -206,7 +206,7 @@ final class MetricasPanel
         return [
             ['label' => 'Avisos por email', 'ok' => $contacto->destinatariosAviso() !== [], 'detail' => $contacto->destinatariosAviso() !== [] ? 'Llegan a '.implode(', ', $contacto->destinatariosAviso()).'.' : 'Cargá a qué cuenta llegan consultas y pedidos.', 'url' => route('dashboard.contacto').'#avisos'],
             ['label' => 'WhatsApp del sitio', 'ok' => filled($contacto->whatsapp), 'detail' => filled($contacto->whatsapp) ? 'El botón flotante abre el chat.' : 'Sin número, no aparece el botón.', 'url' => route('dashboard.contacto')],
-            ['label' => 'Productos con foto', 'ok' => $sinFoto === 0, 'detail' => $sinFoto === 0 ? 'Todos tienen foto de portada.' : number_format($sinFoto, 0, ',', '.').' sin foto de portada.', 'url' => route('dashboard.productos')],
+            ['label' => 'Productos con foto', 'ok' => $sinFoto === 0, 'detail' => $sinFoto === 0 ? 'Todos tienen foto de portada.' : number_format($sinFoto, 0, ',', '.').' sin foto de portada.', 'url' => route('dashboard.productos', $sinFoto === 0 ? [] : ['sin-foto' => 1])],
             ['label' => 'Productos con precio', 'ok' => $sinPrecio === 0, 'detail' => $sinPrecio === 0 ? 'Todos tienen precio de lista.' : number_format($sinPrecio, 0, ',', '.').' sin precio: no se pueden pedir.', 'url' => route('dashboard.productos')],
             ['label' => 'Categorías con foto', 'ok' => $categoriasSinFoto === 0, 'detail' => $categoriasSinFoto === 0 ? 'Todas tienen portada.' : $categoriasSinFoto.' sin portada en la grilla.', 'url' => route('dashboard.categorias')],
             ['label' => 'Trabajamos con', 'ok' => $logos > 0, 'detail' => $logos > 0 ? $logos.' logos en la Home.' : 'Sin logos, la franja no se muestra.', 'url' => route('dashboard.home.trabajamos-con')],

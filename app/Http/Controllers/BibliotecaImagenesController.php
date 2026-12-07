@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\ImagenBiblioteca;
+use App\Models\Producto;
 use App\Services\Imagenes\BibliotecaImagenes;
 use App\Services\Imagenes\CodigoOcupado;
 use Illuminate\Contracts\View\View;
@@ -85,7 +86,10 @@ class BibliotecaImagenesController extends Controller
 
         $bordes = BordesFotosController::resumen();
 
-        return view('backend.biblioteca-imagenes', compact('imagenes', 'usos', 'filtro', 'orden', 'busqueda', 'totales', 'sinProducto', 'bordes'));
+        // Lo que falta subir: productos sin foto de portada (el aviso lleva a Productos con «Sin foto»).
+        $productosSinFoto = Producto::query()->sinFoto()->count();
+
+        return view('backend.biblioteca-imagenes', compact('imagenes', 'usos', 'filtro', 'orden', 'busqueda', 'totales', 'sinProducto', 'bordes', 'productosSinFoto'));
     }
 
     public function store(Request $request): JsonResponse

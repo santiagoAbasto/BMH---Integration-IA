@@ -1,7 +1,7 @@
 @extends('layouts.plantilla-back')
 
 @section('styles')
-    <link rel="stylesheet" href="{{ asset('css/biblioteca-imagenes.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('css/biblioteca-imagenes.css') }}?v=4">
 @endsection
 
 @section('content')
@@ -91,6 +91,27 @@
             </div>
         </div>
     </section>
+
+    {{-- Productos sin foto: no es un filtro de imágenes (eso es la barra de abajo) sino lo que falta subir;
+         lleva al listado de Productos ya filtrado, donde se ve cada uno y se edita. --}}
+    @if ($productosSinFoto > 0)
+        <aside class="bi-pendiente" aria-labelledby="pendiente-titulo">
+            <span class="bi-pendiente-icono" aria-hidden="true"><i class="fa-regular fa-image"></i></span>
+            <div class="bi-pendiente-texto">
+                <h2 class="bi-pendiente-titulo" id="pendiente-titulo">
+                    {{ number_format($productosSinFoto, 0, ',', '.') }} {{ $productosSinFoto === 1 ? 'producto no tiene' : 'productos no tienen' }} foto
+                </h2>
+                <p class="bi-pendiente-sub">En el sitio muestran la imagen predeterminada de BMH. Subí sus fotos arriba, con el código como nombre, y se asignan solas.</p>
+            </div>
+            <a class="bi-btn bi-pendiente-accion" href="{{ route('dashboard.productos', ['sin-foto' => 1]) }}">
+                <i class="fa-solid fa-list-ul" aria-hidden="true"></i> Ver productos sin foto
+            </a>
+        </aside>
+    @else
+        <p class="bi-pendiente bi-pendiente--listo">
+            <i class="fa-solid fa-circle-check" aria-hidden="true"></i> Todos los productos tienen foto.
+        </p>
+    @endif
 
     {{-- Filtros --}}
     <form method="GET" action="{{ route('dashboard.imagenes') }}" class="bi-barra" role="search">

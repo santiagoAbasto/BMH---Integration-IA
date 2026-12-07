@@ -7,9 +7,10 @@
 
 <section class="productos-page" aria-labelledby="productos-titulo">
   @php
-      $hayFiltros = (isset($categoria_id) && $categoria_id && $categoria_id != 'todos') || ($busqueda ?? '') !== '' || ! empty($soloOfertas);
-      // Conteo del filtro «Sólo ofertas» (lectura: no depende de la búsqueda ni de la categoría).
+      $hayFiltros = (isset($categoria_id) && $categoria_id && $categoria_id != 'todos') || ($busqueda ?? '') !== '' || ! empty($soloOfertas) || ! empty($soloSinFoto);
+      // Conteos de «Sólo ofertas» y «Sin foto» (lectura: no dependen de la búsqueda ni de la categoría).
       $totalOfertas = \App\Models\Producto::whereNotNull('oferta')->count();
+      $totalSinFoto = \App\Models\Producto::query()->sinFoto()->count();
   @endphp
 
   <x-osole::admin-page-header.v1
@@ -148,8 +149,13 @@
             <span>Sólo ofertas</span>
             <span class="productos-ofertas-conteo" data-ofertas-conteo="{{ $totalOfertas }}" title="Productos en oferta">{{ number_format($totalOfertas, 0, ',', '.') }}</span>
           </label>
+          <label class="adm-switch productos-sin-foto" for="filtro-sin-foto">
+            <input type="checkbox" role="switch" id="filtro-sin-foto" name="sin-foto" value="1" @checked(! empty($soloSinFoto)) aria-checked="{{ ! empty($soloSinFoto) ? 'true' : 'false' }}">
+            <span>Sin foto</span>
+            <span class="productos-sin-foto-conteo" title="Productos sin foto de portada">{{ number_format($totalSinFoto, 0, ',', '.') }}</span>
+          </label>
           {{-- Su lugar queda reservado aunque no se vea: al aparecer no mueve nada. --}}
-          <a href="{{ route('dashboard.productos') }}" class="productos-borrar-filtros" data-borrar-filtros @unless($hayFiltros) hidden @endunless title="Quitar la categoría, la búsqueda y el filtro de ofertas">
+          <a href="{{ route('dashboard.productos') }}" class="productos-borrar-filtros" data-borrar-filtros @unless($hayFiltros) hidden @endunless title="Quitar la categoría, la búsqueda y los filtros de ofertas y fotos">
             <i class="fa-solid fa-xmark" aria-hidden="true"></i> Borrar filtros
           </a>
         </div>
@@ -353,7 +359,7 @@
   } catch (e) { /* sin sessionStorage: se abre sin filtros */ }
 </script>
 @endunless
-<link rel="stylesheet" href="{{ asset('css/dashboard-productos.css') }}?v=5">
+<link rel="stylesheet" href="{{ asset('css/dashboard-productos.css') }}?v=6">
 @endsection
 
 @section('script')
@@ -458,6 +464,7 @@
         if (categoria && categoria !== 'todos') params.set('categoria_id', categoria);
         if (texto) params.set('q', texto);
         if ($('#filtro-oferta').is(':checked')) params.set('oferta', '1');
+        if ($('#filtro-sin-foto').is(':checked')) params.set('sin-foto', '1');
         if (Number(pagina) > 1) params.set('page', pagina);
 
         var query = params.toString();
@@ -468,7 +475,7 @@
         } catch (e) { /* sin sessionStorage: quedan sólo en la URL */ }
 
         $('#filtro-q').val(texto);
-        $('[data-borrar-filtros]').prop('hidden', !(params.has('categoria_id') || params.has('q') || params.has('oferta')));
+        $('[data-borrar-filtros]').prop('hidden', !(params.has('categoria_id') || params.has('q') || params.has('oferta') || params.has('sin-foto')));
     }
 
     $('[data-cerrar-reporte]').on('click', function() {
@@ -498,6 +505,7 @@
                 valor: valor,
                 categoria_id: $('#categoria_id').val(),
                 oferta: $('#filtro-oferta').is(':checked') ? 1 : 0,
+                'sin-foto': $('#filtro-sin-foto').is(':checked') ? 1 : 0,
                 page: pagina || 1,
             },
             success: function(response) {
@@ -548,8 +556,8 @@
         buscarProductos($('.search-input').val(), pagina);
     });
 
-    // «Sólo ofertas»: filtra en vivo, sin recargar, igual que el buscador.
-    $('#filtro-oferta').on('change', function() {
+    // «Sólo ofertas» y «Sin foto»: filtran en vivo, sin recargar, igual que el buscador.
+    $('#filtro-oferta, #filtro-sin-foto').on('change', function() {
         this.setAttribute('aria-checked', this.checked ? 'true' : 'false');
         buscarProductos($('#productos-busqueda').val(), 1);
     });

@@ -412,6 +412,9 @@ Route::post('dashboard/crear-usuario', [RegisteredUserController::class, 'store'
                 ->middleware(['throttle:registro', 'human-form:username,excepto-admin'])
                 ->name('crear.usuario');
 
+// Localidades de una provincia para los selects, desde la copia local de georef (no depende de la API del Estado).
+Route::get('georef/localidades', [\App\Http\Controllers\GeorefController::class, 'localidades'])->name('georef.localidades');
+
 Route::controller(UserController::class)->group(function () {
     Route::get('registro', 'form_registro')->name('form-registro');
 

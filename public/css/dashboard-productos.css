@@ -151,6 +151,25 @@
     place-items: center;
 }
 
+/* «Sin foto»: mismo interruptor, conteo en gris (es un pendiente, no una oferta). */
+.productos-sin-foto {
+    font-size: .8125rem;
+}
+
+.productos-sin-foto-conteo {
+    display: inline-grid;
+    min-width: 1.75rem;
+    padding: .0625rem .5rem;
+    border-radius: 999px;
+    background: #eef1f5;
+    color: #3d4b5c;
+    font-size: .75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    place-items: center;
+}
+
 /* Aparece sólo con algún filtro activo. */
 .productos-borrar-filtros {
     display: inline-flex;

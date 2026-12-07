@@ -248,4 +248,43 @@ final class ProductosDashboardBusquedaTest extends TestCase
         $this->assertCount(1, $consultas->filter(fn (array $q): bool => str_contains($q['query'], 'from "imagenes"')));
         $this->assertCount(1, $consultas->filter(fn (array $q): bool => str_contains($q['query'], 'from "categorias"') && !str_contains($q['query'], 'from "productos"')));
     }
+
+    /** Con foto, sin ninguna, con la portada sin archivo y con sólo fotos de galería. */
+    private function productosConYSinFoto(): void
+    {
+        $this->producto('CON-FOTO', 'a');
+        $this->producto('SIN-NADA', 'b');
+        $this->producto('PORTADA-VACIA', 'c');
+        $this->producto('SOLO-GALERIA', 'd');
+        $ids = DB::table('productos')->pluck('id', 'codigo');
+        DB::table('imagenes')->insert([
+            ['sector' => 'producto', 'tipo' => 'portada', 'path' => 'con-foto.webp', 'producto_id' => $ids['CON-FOTO']],
+            ['sector' => 'producto', 'tipo' => 'portada', 'path' => '', 'producto_id' => $ids['PORTADA-VACIA']],
+            ['sector' => 'producto', 'tipo' => null, 'path' => 'galeria.webp', 'producto_id' => $ids['SOLO-GALERIA']],
+        ]);
+    }
+
+    public function test_el_filtro_sin_foto_muestra_los_que_dicen_sin_imagen(): void
+    {
+        $this->productosConYSinFoto();
+
+        $respuesta = $this->postJson('/dashboard/buscar-producto', ['valor' => '', 'categoria_id' => 'todos', 'sin-foto' => 1])->assertOk();
+        $this->assertSame(['SIN-NADA', 'PORTADA-VACIA', 'SOLO-GALERIA'], $this->codigos($respuesta));
+
+        // Al entrar con ?sin-foto=1 (desde Imágenes o el inicio): el interruptor prendido, el conteo y «Borrar filtros».
+        $pagina = $this->get('/dashboard/productos?sin-foto=1')->assertOk();
+        $this->assertSame(['SIN-NADA', 'PORTADA-VACIA', 'SOLO-GALERIA'], $this->codigosDePagina($pagina));
+        $this->assertMatchesRegularExpression('/id="filtro-sin-foto" name="sin-foto" value="1"\s+checked/', $pagina->getContent());
+        $pagina->assertSee('<span class="productos-sin-foto-conteo" title="Productos sin foto de portada">3</span>', false);
+        $this->assertMatchesRegularExpression('/data-borrar-filtros\s+(?!hidden)/', $pagina->getContent());
+    }
+
+    public function test_el_logo_del_panel_lleva_al_inicio_del_panel_y_no_al_sitio(): void
+    {
+        $html = $this->get('/dashboard/productos')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/<a href="'.preg_quote(route('dashboard'), '/').'" class="osole-admin-sidebar-v1__logo" aria-label="Ir al inicio del panel">/', $html);
+        // «Ver sitio» sigue llevando al sitio.
+        $this->assertMatchesRegularExpression('/class="adm-topbar__sitio" href="'.preg_quote(route('home'), '/').'"/', $html);
+    }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Georef;
 use App\Models\Pedido;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Session;
@@ -16,9 +17,7 @@ class PedidoController extends Controller
     public function ventas() {
         $pedidos = Pedido::orderBy('id', 'DESC')->paginate(20);
     
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
     
         $nuevosPedidos = Pedido::where('created_at', '>=', Carbon::now()->subDay())->count();
     
@@ -31,18 +30,14 @@ class PedidoController extends Controller
         if ($pedido && \Illuminate\Support\Facades\Schema::hasColumn('pedidos', 'visto_at') && $pedido->visto_at === null) {
             $pedido->forceFill(['visto_at' => now()])->saveQuietly();
         }
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
         return view('backend/dash-pedido', compact('pedido', 'provincias'));
     }
 
     public function pedido_pdf(Request $request){
         $pedido = Pedido::find($request->id);
         if (!$pedido) abort(404);
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
         return view('backend/dash-pedido-pdf', compact('pedido', 'provincias'));
     }
 
@@ -56,9 +51,7 @@ class PedidoController extends Controller
             ->orWhere('fecha', 'like', '%'.$busqueda.'%')
             ->orderBy('id', 'DESC')->paginate(20);
 
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
         return view('backend/dash-ventas-listado', compact('pedidos', 'provincias'));
     }
 

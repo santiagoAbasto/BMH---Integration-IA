@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Georef;
 use App\Mail\PedidoClienteMail;
 use App\Models\Bonificacion;
 use App\Models\Carrito;
@@ -50,9 +51,7 @@ class CarritoController extends Controller
 
     public function pedido(Request $request)
     {
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
         if (Auth::guard('web')->check()) {
             $prov = Auth::guard('web')->user()->provincia;
             $loc = Auth::guard('web')->user()->localidad;
@@ -60,9 +59,11 @@ class CarritoController extends Controller
             $prov = '02';
             $loc = '';
         }
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/localidades?provincia='.$prov.'&orden=nombre&max=1000');
-        $datos = json_decode($contenido, true);
-        $localidades = $datos['localidades'];
+        // La provincia del cliente queda elegida y sus localidades cargadas (la suya, elegida en la vista si está).
+        if (Georef::nombreProvincia($prov) === '') {
+            $prov = '02';
+        }
+        $localidades = Georef::localidades($prov);
         $datos = $request;
         $informacion = Carrito::find(1);
         if (Auth::guard('web')->check()) {
@@ -71,7 +72,7 @@ class CarritoController extends Controller
             $user = null;
         }
 
-        return view('frontend/pedido', compact('datos', 'provincias', 'localidades', 'user', 'informacion', 'loc'));
+        return view('frontend/pedido', compact('datos', 'provincias', 'localidades', 'user', 'informacion', 'loc', 'prov'));
     }
 
     public function carrito_bonificaciones(Request $request)

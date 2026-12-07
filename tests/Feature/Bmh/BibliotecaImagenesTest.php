@@ -387,6 +387,26 @@ final class BibliotecaImagenesTest extends TestCase
         $this->actingAs($this->admin, 'admin')->get(route('dashboard.imagenes', ['filtro' => 'sin-asignar']))->assertOk()->assertSee('No hay imágenes con estos filtros');
     }
 
+    public function test_avisa_cuantos_productos_no_tienen_foto_y_lleva_a_productos_filtrado(): void
+    {
+        $this->archivo('a.png');
+        $this->producto(1, 'NFSO42', ['a.png']);
+        $this->producto(2, 'SINFOTO1', []);
+        $this->producto(3, 'SINFOTO2', []);
+
+        $pagina = $this->actingAs($this->admin, 'admin')->get(route('dashboard.imagenes'))->assertOk();
+
+        // Fuera de la barra de filtros de imágenes: entre la subida y la barra.
+        $pagina->assertSeeInOrder(['id="titulo-subir"', 'class="bi-pendiente"', 'class="bi-barra"'], false)
+            ->assertSee('2 productos no tienen foto')
+            ->assertSee('href="'.route('dashboard.productos', ['sin-foto' => 1]).'"', false);
+
+        DB::table('productos')->whereIn('id', [2, 3])->delete();
+        $this->actingAs($this->admin, 'admin')->get(route('dashboard.imagenes'))
+            ->assertSee('Todos los productos tienen foto.')
+            ->assertDontSee('Ver productos sin foto');
+    }
+
     public function test_un_visitante_no_entra(): void
     {
         $this->get(route('dashboard.imagenes'))->assertRedirect('/login/admin');

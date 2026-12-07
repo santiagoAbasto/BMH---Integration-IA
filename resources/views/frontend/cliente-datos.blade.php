@@ -288,7 +288,7 @@
         if (selProv) {
             selProv.addEventListener('change', function () {
                 var provinciaId = this.value;
-                var url = 'https://apis.datos.gob.ar/georef/api/localidades?provincia=' + provinciaId + '&orden=nombre&max=1000';
+                var url = '{{ route('georef.localidades') }}?provincia=' + provinciaId;
                 $.ajax({
                     url: url, type: 'GET',
                     success: function (data) {

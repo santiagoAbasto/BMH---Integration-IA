@@ -690,9 +690,11 @@ public function dash_productos(Request $request)
     $busqueda = mb_substr(trim((string) $request->query('q', '')), 0, 100);
 
     $soloOfertas = $request->boolean('oferta');
-    ['productos' => $productos, 'sinResultadosCategoria' => $sinResultadosCategoria] = $this->listadoAdmin($busqueda, $categoria_id, $soloOfertas);
+    // «Sin foto» (?sin-foto=1): los que no tienen foto de portada; se llega también desde Imágenes y el inicio.
+    $soloSinFoto = $request->boolean('sin-foto');
+    ['productos' => $productos, 'sinResultadosCategoria' => $sinResultadosCategoria] = $this->listadoAdmin($busqueda, $categoria_id, $soloOfertas, $soloSinFoto);
     $productos->withPath(route('dashboard.productos'))
-        ->appends(array_filter(['categoria_id' => $categoria_id, 'q' => $busqueda, 'oferta' => $soloOfertas ? 1 : null], fn ($v) => $v !== null && $v !== ''));
+        ->appends(array_filter(['categoria_id' => $categoria_id, 'q' => $busqueda, 'oferta' => $soloOfertas ? 1 : null, 'sin-foto' => $soloSinFoto ? 1 : null], fn ($v) => $v !== null && $v !== ''));
     $hayAlternativas = $sinResultadosCategoria && $productos->isNotEmpty();
 
     $categorias = Categoria::withCount('productos')->orderBy('nombre')->get();
@@ -706,7 +708,7 @@ public function dash_productos(Request $request)
     $reportePrecios = app(ActualizacionPreciosController::class)->reporte(session('precios_reporte'));
     $tokenPrecios = session('precios_reporte');
 
-    return view('backend/dash-productos', compact('productos', 'categorias', 'categoria_id', 'imagenesCategoria', 'busqueda', 'sinResultadosCategoria', 'hayAlternativas', 'reportePrecios', 'tokenPrecios', 'soloOfertas'));
+    return view('backend/dash-productos', compact('productos', 'categorias', 'categoria_id', 'imagenesCategoria', 'busqueda', 'sinResultadosCategoria', 'hayAlternativas', 'reportePrecios', 'tokenPrecios', 'soloOfertas', 'soloSinFoto'));
 }
 
     public function exportarExcel(Request $request)
@@ -1205,7 +1207,7 @@ public function dash_productos(Request $request)
         $busqueda = (string) $request->input('valor', '');
         $categoriaId = $request->input('categoria_id');
 
-        ['productos' => $productos, 'sinResultadosCategoria' => $sinResultadosCategoria] = $this->listadoAdmin($busqueda, $categoriaId, $request->boolean('oferta'));
+        ['productos' => $productos, 'sinResultadosCategoria' => $sinResultadosCategoria] = $this->listadoAdmin($busqueda, $categoriaId, $request->boolean('oferta'), $request->boolean('sin-foto'));
 
         return response()->json([
             'html' => view('backend/dash-productos-listado', compact('productos'))->render(),
@@ -1226,13 +1228,15 @@ public function dash_productos(Request $request)
      *
      * @return array{productos: \Illuminate\Pagination\LengthAwarePaginator, sinResultadosCategoria: bool}
      */
-    private function listadoAdmin(string $busqueda, $categoriaId, bool $soloOfertas = false): array
+    private function listadoAdmin(string $busqueda, $categoriaId, bool $soloOfertas = false, bool $soloSinFoto = false): array
     {
         $hayBusqueda = trim($busqueda) !== '';
         $hayCategoria = $categoriaId !== null && $categoriaId !== '' && $categoriaId !== 'todos';
         $consulta = fn () => Producto::with(['categoria', 'portadaImagen'])
             ->busquedaAdmin($busqueda)
             ->when($soloOfertas, fn ($q) => $q->whereNotNull('oferta'))
+            // Sin foto de portada: el mismo criterio que el conteo del inicio del panel.
+            ->when($soloSinFoto, fn ($q) => $q->sinFoto())
             ->when($hayBusqueda, fn ($q) => $q->orderBy('orden'), fn ($q) => $q->ordenado());
 
         $productos = $consulta()->when($hayCategoria, fn ($q) => $q->where('categoria_id', $categoriaId))->paginate(20);

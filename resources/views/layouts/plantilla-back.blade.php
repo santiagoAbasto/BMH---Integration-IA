@@ -171,8 +171,9 @@ foreach ($secciones as $seccion) {
     <x-osole::admin-sidebar.v1
       class="adm-sidebar"
       :sections="$secciones"
-      :home-href="route('home')"
-      home-label="Ir al sitio de BMH"
+      {{-- El logo lleva al inicio del panel; para el sitio está «Ver sitio» arriba a la derecha. --}}
+      :home-href="route('dashboard')"
+      home-label="Ir al inicio del panel"
       nav-label="Menú de administración"
       :user="$user ? ['name' => $user->name ?: $user->username, 'role' => $esAdministrador ? 'Administrador' : 'Usuario'] : null"
       :logout-action="route('admin.logout')"

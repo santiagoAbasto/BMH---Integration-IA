@@ -154,7 +154,8 @@
                 <div class="col-4">
                     <label for="localidad-{{ $usuario->id }}" class="form-label">Localidad</label>
                     <select id='localidades{{$usuario->id}}' class="form-select" name="localidad" >
-                        @foreach ($localidades as $localidad)
+                        {{-- Las de la provincia del cliente; la que tiene cargada queda aunque no esté en la lista. --}}
+                        @foreach (\App\Support\Georef::localidades($usuario->provincia, $usuario->localidad) as $localidad)
                             <option {{$localidad['nombre'] == $usuario->localidad ? 'selected' : ''}} value="{{$localidad['nombre']}}">{{$localidad['nombre']}}</option>
                         @endforeach
                         
@@ -213,7 +214,7 @@
         console.log('dkjdks')
         var id = $(this).data('id')
         var provinciaId = $(this).val();
-        var url = 'https://apis.datos.gob.ar/georef/api/localidades?provincia=' + provinciaId + '&orden=nombre&max=1000';
+        var url = '{{ route('georef.localidades') }}?provincia=' + provinciaId;
 
         $.ajax({
             url: url,

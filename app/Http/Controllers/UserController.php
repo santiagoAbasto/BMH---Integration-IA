@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 use App\Models\User;
+use App\Support\Georef;
 use App\Models\Admin;
 use App\Models\Pedido;
 use App\Models\Comprador;
@@ -38,13 +39,9 @@ class UserController extends Controller
         $usuario = Auth::guard('web')->user();
 
         abort_if($usuario === null, 403);
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
 
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/localidades?orden=nombre&max=1000');
-        $datos = json_decode($contenido, true);
-        $localidades = $datos['localidades'];
+        $localidades = Georef::localidades($usuario->provincia, $usuario->localidad);
 
         $referencia = array();
         $nombres = array();
@@ -168,9 +165,7 @@ class UserController extends Controller
     }
 
     public function cliente_historial(Request $request){
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
         // SEGURIDAD: antes era `where('cliente_id', $request->id)` y `/historial?id=N` mostraba los pedidos de otro cliente.
         $historial = Pedido::where('cliente_id', Auth::guard('web')->id())->orderBy('id', 'DESC')->get();
         $zonaclientes = true;
@@ -180,13 +175,9 @@ class UserController extends Controller
 
     public function form_registro(){
 
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
 
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/localidades?provincia=02&orden=nombre&max=1000');
-        $datos = json_decode($contenido, true);
-        $localidades = $datos['localidades'];
+        $localidades = Georef::localidades('02');
 
         return view('frontend/form-registro', compact('provincias', 'localidades'));
     }
@@ -225,9 +216,7 @@ class UserController extends Controller
     public function vendedor_pedido_datos(Request $request){
         // SEGURIDAD: antes `Pedido::find($request->id)` mostraba cualquier pedido a cualquier cliente con sesión.
         $pedido = Pedido::visiblesPara(Auth::guard('web')->user())->findOrFail($request->integer('id'));
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
+        $provincias = Georef::provincias();
         // «Descargar» desde el Historial: el mismo documento A4 del admin, listo para guardar como PDF.
         if ($request->boolean('imprimir')) {
             return view('backend/dash-pedido-pdf', compact('pedido', 'provincias'));
@@ -310,13 +299,7 @@ class UserController extends Controller
 
     public function clientes(){
         $clientes = User::where('rol', 'cliente')->orderBy('id', 'DESC')->paginate(20);
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
-
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/localidades?orden=nombre&max=1000');
-        $datos = json_decode($contenido, true);
-        $localidades = $datos['localidades'];
+        $provincias = Georef::provincias();
 
         $referencia = array();
         $nombres = array();
@@ -325,7 +308,7 @@ class UserController extends Controller
             array_push($nombres, $provincia['nombre']);
         }
 
-        return view('backend/dash-clientes', compact('clientes', 'provincias', 'nombres', 'referencia', 'localidades'));
+        return view('backend/dash-clientes', compact('clientes', 'provincias', 'nombres', 'referencia'));
     }
     
     public function vendedores(){
@@ -428,13 +411,7 @@ class UserController extends Controller
         ->where('rol', 'cliente')
         ->orderBy('id', 'DESC')->paginate(20);
 
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/provincias?orden=nombre');
-        $datos = json_decode($contenido, true);
-        $provincias = $datos['provincias'];
-
-        $contenido = file_get_contents('https://apis.datos.gob.ar/georef/api/localidades?orden=nombre&max=1000');
-        $datos = json_decode($contenido, true);
-        $localidades = $datos['localidades'];
+        $provincias = Georef::provincias();
 
         $referencia = array();
         $nombres = array();
@@ -443,7 +420,7 @@ class UserController extends Controller
             array_push($nombres, $provincia['nombre']);
         }
 
-        return view('backend/dash-clientes-listado', compact('clientes', 'provincias', 'nombres', 'referencia', 'localidades'));
+        return view('backend/dash-clientes-listado', compact('clientes', 'provincias', 'nombres', 'referencia'));
     }
 
     public function cliente_habilitar(Request $request){

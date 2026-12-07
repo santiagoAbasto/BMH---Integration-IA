@@ -113,6 +113,21 @@
 .bi-girando { width: 14px; height: 14px; border: 2px solid var(--bi-borde); border-top-color: var(--bi-azul); border-radius: 50%; animation: bi-girar .7s linear infinite; }
 @keyframes bi-girar { to { transform: rotate(360deg); } }
 
+/* ---------------------------------------- productos sin foto (pendiente) */
+/* Entre la subida y la barra de filtros: es lo que falta subir, no un filtro de imágenes.
+   Ámbar = pendiente (el mismo tono de «ya existían» en la subida). */
+.bi-pendiente { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid #F1DDA8; border-left: 4px solid #D99A06; border-radius: 12px; background: var(--bi-ambar-suave); }
+.bi-pendiente-icono { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: #fff; color: var(--bi-ambar); font-size: 18px; }
+.bi .bi-pendiente-titulo { margin: 0; color: var(--bi-texto); font-size: 16px; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bi-pendiente-sub { margin: 2px 0 0; color: var(--bi-texto-2); font-size: 13.5px; line-height: 1.45; }
+.bi-pendiente-accion { white-space: nowrap; border-color: #E5C77A; }
+.bi-pendiente-accion:hover { border-color: var(--bi-ambar); color: var(--bi-ambar); background: #fff; }
+.bi-pendiente--listo { display: flex; gap: 8px; padding: 0; border: 0; background: none; color: var(--bi-verde); font-size: 13.5px; font-weight: 600; }
+@media (max-width: 575px) {
+  .bi-pendiente:not(.bi-pendiente--listo) { grid-template-columns: auto 1fr; }
+  .bi-pendiente-accion { grid-column: 1 / -1; width: 100%; }
+}
+
 /* ----------------------------------------------------------- filtros */
 .bi-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
 .bi-buscar { position: relative; flex: 1 1 300px; }

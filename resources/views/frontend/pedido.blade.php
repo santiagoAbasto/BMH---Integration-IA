@@ -203,7 +203,7 @@
                                         {{-- <label for="provincia" class="form-label">Provincia</label> --}}
                                         <select id='select-provincia' class="form-select" name="provincia" required>
                                             @foreach ($provincias as $provincia)
-                                                <option {{$provincia['id'] == '02' ? 'selected' : ''}} value="{{$provincia['id']}}">{{$provincia['nombre']}}</option>
+                                                <option {{$provincia['id'] == ($prov ?? '02') ? 'selected' : ''}} value="{{$provincia['id']}}">{{$provincia['nombre']}}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -211,7 +211,7 @@
                                         {{-- <label for="localidad" class="form-label">Localidad</label> --}}
                                         <select id='localidades' class="form-select" name="localidad" required>
                                             @foreach ($localidades as $localidad)
-                                                <option value="{{$localidad['nombre']}}">{{$localidad['nombre']}}</option>
+                                                <option {{$localidad['nombre'] === ($loc ?? '') ? 'selected' : ''}} value="{{$localidad['nombre']}}">{{$localidad['nombre']}}</option>
                                             @endforeach
                                         </select>
                                     </div>
@@ -234,7 +234,7 @@
                                                 {{-- <label for="provincia2" class="form-label">Provincia</label> --}}
                                                 <select id='select-provincia2' class="form-select" name="provincia2">
                                                     @foreach ($provincias as $provincia)
-                                                        <option {{$provincia['id'] == '02' ? 'selected' : ''}} value="{{$provincia['id']}}">{{$provincia['nombre']}}</option>
+                                                        <option {{$provincia['id'] == ($prov ?? '02') ? 'selected' : ''}} value="{{$provincia['id']}}">{{$provincia['nombre']}}</option>
                                                     @endforeach
                                                 </select>
                                             </div>
@@ -374,7 +374,7 @@
         document.getElementById('select-provincia').addEventListener('change', function() {
             
             var provinciaId = this.value;
-            var url = 'https://apis.datos.gob.ar/georef/api/localidades?provincia=' + provinciaId + '&orden=nombre&max=1000';
+            var url = '{{ route('georef.localidades') }}?provincia=' + provinciaId;
 
             $.ajax({
                 url: url,
@@ -399,7 +399,7 @@
         document.getElementById('select-provincia2').addEventListener('change', function() {
                 
             var provinciaId = this.value;
-            var url = 'https://apis.datos.gob.ar/georef/api/localidades?provincia=' + provinciaId + '&orden=nombre&max=1000';
+            var url = '{{ route('georef.localidades') }}?provincia=' + provinciaId;
 
             $.ajax({
                 url: url,
