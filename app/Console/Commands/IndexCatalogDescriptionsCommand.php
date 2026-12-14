@@ -16,7 +16,7 @@ use Illuminate\Console\Command;
  */
 final class IndexCatalogDescriptionsCommand extends Command
 {
-    protected $signature = 'bmh:index-catalog-descriptions {--category= : Acotar a un rubro (categoria_id) para controlar costo}';
+    protected $signature = 'bmh:index-catalog-descriptions {--category= : Acotar a un rubro (categoria_id) para controlar costo} {--fresh : Rehacer todo, ignorando el índice ya guardado}';
 
     protected $description = 'Describe las imágenes del catálogo y guarda el embedding de cada descripción';
 
@@ -32,11 +32,17 @@ final class IndexCatalogDescriptionsCommand extends Command
             if ($done % 50 === 0) {
                 $this->line("  {$done} descritas…");
             }
-        });
+        }, (bool) $this->option('fresh'));
 
         $this->table(
-            ['Indexadas', 'Sin imagen', 'Sin descripción'],
-            [[(string) $result['indexed'], (string) $result['missing'], (string) $result['skipped']]],
+            ['Indexadas (total)', 'Descritas ahora', 'Reusadas', 'Sin imagen', 'Sin descripción'],
+            [[
+                (string) $result['indexed'],
+                (string) $result['described'],
+                (string) $result['reused'],
+                (string) $result['missing'],
+                (string) $result['skipped'],
+            ]],
         );
 
         $this->line('Índice guardado en: '.$result['path']);

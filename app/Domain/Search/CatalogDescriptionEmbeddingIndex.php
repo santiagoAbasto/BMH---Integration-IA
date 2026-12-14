@@ -49,14 +49,23 @@ final class CatalogDescriptionEmbeddingIndex
 
     /**
      * Describe cada imagen del catálogo (visión) y guarda el embedding de su
-     * descripción. Costoso: una llamada de visión por imagen. Idempotente: se
-     * puede acotar a un rubro para controlar costo y empezar por el problema.
+     * descripción. Costoso: una llamada de visión por imagen.
      *
-     * @return array{indexed:int,missing:int,skipped:int,path:string}
+     * INCREMENTAL: arranca del índice ya guardado y sólo describe lo que falta,
+     * así un re-run (p. ej. tras recargar créditos, o para sumar otro rubro) no
+     * vuelve a pagar la visión de lo ya descrito ni pisa los otros rubros.
+     * `$fresh` fuerza rehacer todo. Sólo se reusa lo que guardó el MISMO
+     * proveedor/modelo: otro embedding vive en otro espacio vectorial y
+     * mezclarlos rompería el coseno.
+     *
+     * @return array{indexed:int,described:int,reused:int,missing:int,skipped:int,path:string}
      */
-    public function rebuild(?int $categoryId = null, ?callable $onProgress = null): array
+    public function rebuild(?int $categoryId = null, ?callable $onProgress = null, bool $fresh = false): array
     {
         $provider = $this->providers->primary();
+        $signature = self::signatureFor($provider->name());
+
+        $byProduct = $fresh ? [] : $this->savedVectors($signature);
 
         $images = DB::connection('mysql_legacy')->table('imagenes as i')
             ->join('productos as p', 'p.id', '=', 'i.producto_id')
@@ -69,15 +78,23 @@ final class CatalogDescriptionEmbeddingIndex
             $images->where('p.categoria_id', $categoryId);
         }
 
-        $entries = [];
         $seen = [];
         $missing = 0;
         $skipped = 0;
+        $described = 0;
+        $reused = 0;
 
         foreach ($images->orderBy('i.id')->select('i.producto_id', 'i.path')->cursor() as $row) {
             $productId = (int) $row->producto_id;
 
             if (isset($seen[$productId])) {
+                continue;
+            }
+
+            if (isset($byProduct[$productId])) {
+                $seen[$productId] = true;
+                $reused++;
+
                 continue;
             }
 
@@ -99,16 +116,24 @@ final class CatalogDescriptionEmbeddingIndex
             }
 
             $seen[$productId] = true;
-            $entries[] = ['product_id' => $productId, 'vector' => $vector];
+            $byProduct[$productId] = $vector;
+            $described++;
 
             if ($onProgress !== null) {
-                $onProgress(count($entries));
+                $onProgress($described);
             }
+        }
+
+        $entries = [];
+
+        foreach ($byProduct as $productId => $vector) {
+            $entries[] = ['product_id' => $productId, 'vector' => $vector];
         }
 
         $payload = json_encode([
             'version' => self::VERSION,
             'dimensions' => self::DIMS,
+            'signature' => $signature,
             'generated_at' => now()->toIso8601String(),
             'entries' => $entries,
         ], JSON_THROW_ON_ERROR);
@@ -119,7 +144,59 @@ final class CatalogDescriptionEmbeddingIndex
         file_put_contents($temporary, $payload, LOCK_EX);
         rename($temporary, $path);
 
-        return ['indexed' => count($entries), 'missing' => $missing, 'skipped' => $skipped, 'path' => $path];
+        return [
+            'indexed' => count($entries),
+            'described' => $described,
+            'reused' => $reused,
+            'missing' => $missing,
+            'skipped' => $skipped,
+            'path' => $path,
+        ];
+    }
+
+    /**
+     * Vectores ya guardados por este mismo proveedor/modelo, para reusarlos.
+     *
+     * @return array<int,list<float>> product_id => vector
+     */
+    private function savedVectors(string $signature): array
+    {
+        $path = $this->indexPath();
+
+        if (! is_file($path)) {
+            return [];
+        }
+
+        try {
+            $payload = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $saved = $payload['signature'] ?? null;
+
+        // shortcut: un índice sin firma es anterior a las firmas y se asume del proveedor actual; si se cambió de proveedor desde entonces, correr con --fresh.
+        if (($payload['version'] ?? null) !== self::VERSION
+            || ($saved !== null && $saved !== $signature)
+            || ! is_array($payload['entries'] ?? null)) {
+            return [];
+        }
+
+        $out = [];
+
+        foreach ($payload['entries'] as $entry) {
+            if (is_array($entry) && is_int($entry['product_id'] ?? null) && is_array($entry['vector'] ?? null) && $entry['vector'] !== []) {
+                $out[(int) $entry['product_id']] = array_map('floatval', $entry['vector']);
+            }
+        }
+
+        return $out;
+    }
+
+    /** Qué proveedor/modelo generó el índice: reusar entre distintos rompe el coseno. */
+    private static function signatureFor(string $providerName): string
+    {
+        return $providerName.':'.(string) config("bmh.ai.providers.{$providerName}.embedding_model");
     }
 
     /**
