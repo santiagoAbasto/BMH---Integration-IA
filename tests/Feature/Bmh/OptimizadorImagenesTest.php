@@ -21,6 +21,8 @@ final class OptimizadorImagenesTest extends TestCase
 
     private OptimizadorImagenes $optimizador;
 
+    private string $memoriaAnterior = '';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -28,6 +30,11 @@ final class OptimizadorImagenesTest extends TestCase
         if (! function_exists('imagewebp')) {
             $this->markTestSkipped('GD sin soporte WebP');
         }
+
+        // El optimizador mide la memoria libre; con los 128 MB del CLI y la suite
+        // completa cargada no le alcanza. El servidor da más que esto.
+        $this->memoriaAnterior = (string) ini_get('memory_limit');
+        ini_set('memory_limit', '512M');
 
         $this->dir = sys_get_temp_dir().'/bmh_optim_'.uniqid();
         File::ensureDirectoryExists($this->dir);
@@ -41,6 +48,9 @@ final class OptimizadorImagenesTest extends TestCase
     protected function tearDown(): void
     {
         File::deleteDirectory($this->dir);
+        if ($this->memoriaAnterior !== '') {
+            ini_set('memory_limit', $this->memoriaAnterior);
+        }
         parent::tearDown();
     }
 

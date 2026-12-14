@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Bmh;
 
 use App\Domain\Catalog\Contracts\CatalogRepositoryInterface;
+use App\Domain\Catalog\DTO\CategoryView;
+use App\Domain\Catalog\DTO\ProductCondition;
+use App\Domain\Catalog\DTO\ProductView;
 use App\Domain\Catalog\DuplicateProductResolver;
 use App\Domain\Search\CandidateDisambiguationService;
 use App\Domain\Search\CandidateRankingService;
@@ -184,6 +187,51 @@ final class SearchRankingTest extends TestCase
         } else {
             $this->assertNotNull($resolution['resolved']);
         }
+    }
+
+    public function test_la_misma_pieza_cargada_dos_veces_se_ofrece_una_sola(): void
+    {
+        $resolution = app(DuplicateProductResolver::class)->resolve([
+            $this->duplicado(6397, 38958.0),
+            $this->duplicado(6396, 38958.0),
+        ]);
+
+        $this->assertFalse($resolution['ambiguous']);
+        $this->assertSame('identical_duplicates', $resolution['reason']);
+        $this->assertSame(6396, $resolution['resolved']?->id);
+    }
+
+    public function test_si_solo_cambia_el_precio_se_pregunta_y_se_dice_por_que(): void
+    {
+        $resolution = app(DuplicateProductResolver::class)->resolve([
+            $this->duplicado(6396, 38958.0),
+            $this->duplicado(6397, 41000.0),
+        ]);
+
+        $this->assertTrue($resolution['ambiguous']);
+        $this->assertNull($resolution['resolved']);
+        $this->assertSame(['list_price'], array_column($resolution['distinguishing'], 'key'));
+    }
+
+    private function duplicado(int $id, float $precio): ProductView
+    {
+        return new ProductView(
+            id: $id,
+            code: 'IMPUL1039',
+            name: 'IMPULSOR INDIEL DEUTZ',
+            category: new CategoryView(27, 'IMPULSORES', null, [], 0),
+            brand: 'IMPUL-ARG',
+            model: null,
+            condition: ProductCondition::New,
+            attributes: [],
+            equivalences: [],
+            relatedParts: [],
+            applications: [],
+            images: [],
+            listPrice: $precio,
+            hasDuplicateCode: true,
+            searchableText: 'impulsor indiel deutz',
+        );
     }
 
     public function test_los_atributos_discriminantes_son_los_que_difieren(): void
