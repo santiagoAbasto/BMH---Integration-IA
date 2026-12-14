@@ -119,4 +119,35 @@ final class DescriptionEmbeddingTest extends TestCase
         $ids = array_map(static fn ($c): int => $c->product->id, $res['candidates']);
         $this->assertContains(4103, $ids, 'el producto por descripción debe entrar al pool de candidatos');
     }
+
+    /**
+     * Rebuild INCREMENTAL: lo ya descrito se conserva (no se vuelve a pagar la
+     * visión), salvo que lo haya guardado otro proveedor/modelo o se pida --fresh.
+     * Un rubro inexistente deja ver qué se conserva sin llamar a la API.
+     */
+    public function test_rebuild_conserva_lo_ya_indexado_del_mismo_proveedor(): void
+    {
+        $this->mockEmbed([1.0, 0.0, 0.0]);
+        $index = app(CatalogDescriptionEmbeddingIndex::class);
+        $entries = [['product_id' => 4103, 'vector' => [0.5, 0.5]], ['product_id' => 9991, 'vector' => [0.1, 0.9]]];
+        $write = function (?string $signature) use ($entries): void {
+            $payload = ['version' => 1, 'dimensions' => 256, 'generated_at' => now()->toIso8601String(), 'entries' => $entries];
+            if ($signature !== null) {
+                $payload['signature'] = $signature;
+            }
+            file_put_contents($this->indexPath, json_encode($payload, JSON_THROW_ON_ERROR));
+        };
+
+        $write('fake:');
+        $this->assertSame(2, $index->rebuild(999999)['indexed'], 'mismo proveedor: se conserva');
+
+        $write(null);
+        $this->assertSame(2, $index->rebuild(999999)['indexed'], 'índice sin firma (anterior al cambio): se conserva');
+
+        $write('openai:text-embedding-3-small');
+        $this->assertSame(0, $index->rebuild(999999)['indexed'], 'otro proveedor: no se mezcla');
+
+        $write('fake:');
+        $this->assertSame(0, $index->rebuild(999999, null, true)['indexed'], '--fresh: se rehace todo');
+    }
 }
