@@ -16,7 +16,9 @@ use App\Domain\Catalog\DTO\ProductView;
  * duplicados accidentales.
  *
  * Por eso la regla es: ante una colisión NO se elige el primero. Se calcula
- * qué distingue a los candidatos y se pregunta.
+ * qué distingue a los candidatos y se pregunta. La excepción es la misma
+ * pieza cargada dos veces (impulsores del 2026-11-13): si nada la distingue,
+ * se ofrece una sola.
  *
  * @see docs/data-quality-report.md §"Códigos duplicados"
  */
@@ -82,7 +84,54 @@ final class DuplicateProductResolver
             ]);
         }
 
+        if ($distinguishing === []) {
+            $distinguishing = $this->listingDifferences($pool);
+        }
+
+        // La misma pieza cargada dos veces (mismo rubro, descripción, estado,
+        // precio y atributos): no hay nada que preguntarle al cliente.
+        if ($distinguishing === []) {
+            $kept = array_reduce(
+                $pool,
+                static fn (?ProductView $kept, ProductView $p): ProductView => $kept === null || $p->id < $kept->id ? $p : $kept,
+            );
+
+            return $this->result($kept, false, 'identical_duplicates', []);
+        }
+
         return $this->result(null, true, 'duplicate_code_requires_disambiguation', $distinguishing);
+    }
+
+    /**
+     * Diferencias fuera de los atributos: descripción, estado (nuevo o
+     * reconstruido) y precio de lista.
+     *
+     * @param  list<ProductView> $pool
+     * @return list<array{key:string,label:string,values:array<int,string>}>
+     */
+    private function listingDifferences(array $pool): array
+    {
+        $fields = [
+            'name'       => ['Descripción', static fn (ProductView $p): string => $p->name],
+            'condition'  => ['Estado', static fn (ProductView $p): string => $p->condition->label()],
+            'list_price' => ['Precio de lista', static fn (ProductView $p): string => (string) $p->listPrice],
+        ];
+
+        $differences = [];
+
+        foreach ($fields as $key => [$label, $read]) {
+            $values = [];
+
+            foreach ($pool as $product) {
+                $values[$product->id] = $read($product);
+            }
+
+            if (count(array_unique($values)) > 1) {
+                $differences[] = ['key' => $key, 'label' => $label, 'values' => $values];
+            }
+        }
+
+        return $differences;
     }
 
     /**
